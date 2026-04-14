@@ -168,3 +168,53 @@ plt.tight_layout()
 p2 = os.path.join(PLOTS_DIR, "feature_capacity_sweep.png")
 fig.savefig(p2, dpi=160, bbox_inches="tight"); plt.close(fig)
 print(f"  Saved → {p2}")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# EXPERIMENT 3 — Importance: which features get privileged dimensions?
+# High-importance features claim orthogonal directions.
+# Low-importance features are superposed (stored at angles).
+# ─────────────────────────────────────────────────────────────────────────────
+print("\n[3/4] Importance × superposition...")
+N_FEAT_IMP = 10
+N_HID_IMP  = 3
+SPARSITY_IMP = 0.95   # high sparsity → lots of superposition pressure
+
+m_imp = ToyModel(N_FEAT_IMP, N_HID_IMP, importance_decay=0.5, device=DEVICE).to(DEVICE)
+train(m_imp, sparsity=SPARSITY_IMP)
+
+norms      = m_imp.feature_norms().cpu().numpy()
+importance = m_imp.importance.cpu().numpy()
+feat_idx   = np.arange(N_FEAT_IMP)
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+
+# Left: feature norms (how well each feature is stored)
+bars = axes[0].bar(feat_idx, norms, color=plt.cm.Blues(norms / norms.max() + 0.2))
+axes[0].set_xlabel("Feature index  (0 = most important)", fontsize=11)
+axes[0].set_ylabel("‖W[i, :]‖  (feature norm)", fontsize=11)
+axes[0].set_title("Feature Representation Strength\nHigh norm → well stored in hidden space", fontsize=11)
+axes[0].set_xticks(feat_idx)
+axes[0].axhline(norms[:N_HID_IMP].mean(), color="orange", linestyle="--",
+                linewidth=1.5, label=f"avg norm of top {N_HID_IMP} features")
+axes[0].legend(fontsize=9); axes[0].grid(axis="y", alpha=0.3)
+
+# Right: importance vs norm scatter
+axes[1].scatter(importance, norms, s=80, color="#2563eb", zorder=3)
+for i in range(N_FEAT_IMP):
+    axes[1].annotate(f"F{i}", (importance[i], norms[i]),
+                     textcoords="offset points", xytext=(5, 3), fontsize=8)
+axes[1].set_xlabel("Feature importance  (0.5^i)", fontsize=11)
+axes[1].set_ylabel("Feature norm  ‖W[i,:]‖", fontsize=11)
+axes[1].set_title("Importance Drives Representation\n"
+                  "More important features get larger hidden-space norms", fontsize=11)
+axes[1].grid(alpha=0.3)
+
+fig.suptitle(
+    f"Importance × Superposition  (n_features={N_FEAT_IMP}, n_hidden={N_HID_IMP}, sparsity={SPARSITY_IMP})\n"
+    "High-importance features claim orthogonal dimensions; low-importance features are compressed",
+    fontsize=11
+)
+plt.tight_layout()
+p3 = os.path.join(PLOTS_DIR, "importance_superposition.png")
+fig.savefig(p3, dpi=160, bbox_inches="tight"); plt.close(fig)
+print(f"  Saved → {p3}")
