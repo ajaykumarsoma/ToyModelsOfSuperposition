@@ -218,3 +218,78 @@ plt.tight_layout()
 p3 = os.path.join(PLOTS_DIR, "importance_superposition.png")
 fig.savefig(p3, dpi=160, bbox_inches="tight"); plt.close(fig)
 print(f"  Saved → {p3}")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# EXPERIMENT 4 — Phase diagram
+# Vary sparsity (x) and compression ratio n_features/n_hidden (y).
+# Colour = fraction of features represented.
+# ─────────────────────────────────────────────────────────────────────────────
+print("\n[4/4] Phase diagram (sparsity × compression ratio)...")
+
+SPARS_PHASE  = np.linspace(0.0, 0.98, 8)
+RATIOS       = [1, 2, 4, 8]          # n_features / n_hidden
+N_HID_PHASE  = 5
+STEPS_PHASE  = 2_000                  # fewer steps — we're training many models
+
+phase_grid = np.zeros((len(RATIOS), len(SPARS_PHASE)))
+t2 = time.time()
+for ri, ratio in enumerate(RATIOS):
+    n_feat = N_HID_PHASE * ratio
+    for si, s in enumerate(SPARS_PHASE):
+        m = ToyModel(n_feat, N_HID_PHASE, importance_decay=1.0, device=DEVICE).to(DEVICE)
+        train(m, sparsity=float(s), steps=STEPS_PHASE)
+        # Fraction of features meaningfully represented (norm > 10% of max)
+        norms_ph = m.feature_norms()
+        threshold = norms_ph.max() * 0.1
+        frac = (norms_ph > threshold).float().mean().item()
+        phase_grid[ri, si] = frac
+    print(f"  ratio={ratio}x  done")
+print(f"  Done in {time.time()-t2:.1f}s")
+
+fig, ax = plt.subplots(figsize=(10, 6))
+im = ax.imshow(
+    phase_grid, aspect="auto", origin="lower",
+    cmap="RdYlGn", vmin=0, vmax=1,
+    extent=[SPARS_PHASE[0], SPARS_PHASE[-1],
+            RATIOS[0] - 0.5, RATIOS[-1] + 0.5]
+)
+plt.colorbar(im, ax=ax, label="Fraction of features represented\n(norm > 10% of max)")
+ax.set_xlabel("Sparsity  (1 - P[feature active])", fontsize=12)
+ax.set_ylabel("Compression ratio  (n_features / n_hidden)", fontsize=12)
+ax.set_title(
+    f"Phase Diagram — When Does Superposition Occur?\n"
+    f"n_hidden = {N_HID_PHASE}  |  green = many features stored  |  red = few features stored",
+    fontsize=12
+)
+# imshow with origin="lower" places row 0 at the bottom.
+# Row centres in extent-coordinate space (extent y spans RATIOS[0]-0.5 to RATIOS[-1]+0.5):
+#   row i centre = (RATIOS[0] - 0.5) + (i + 0.5) * (RATIOS[-1] - RATIOS[0] + 1) / len(RATIOS)
+n_rows = len(RATIOS)
+y_span = (RATIOS[-1] + 0.5) - (RATIOS[0] - 0.5)   # = RATIOS[-1] - RATIOS[0] + 1
+row_height = y_span / n_rows
+row_centres = [(RATIOS[0] - 0.5) + (i + 0.5) * row_height for i in range(n_rows)]
+ax.set_yticks(row_centres)
+ax.set_yticklabels([f"{r}×" for r in RATIOS])
+plt.tight_layout()
+p4 = os.path.join(PLOTS_DIR, "phase_diagram.png")
+fig.savefig(p4, dpi=160, bbox_inches="tight"); plt.close(fig)
+print(f"  Saved → {p4}")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Summary
+# ─────────────────────────────────────────────────────────────────────────────
+print()
+print("=" * 60)
+print("EXPERIMENT COMPLETE")
+print("=" * 60)
+print("\nKey results (2D pentagon, n_features=5, n_hidden=2):")
+for m, s in zip(models_2d, SPARSITIES):
+    print(f"  sparsity={s:.3f}  effective_features={m.effective_features():.2f}")
+print(f"\nFeature capacity at highest sparsity: "
+      f"{eff_features_list[-1]:.1f} / {N_FEAT_SWEEP}  "
+      f"(n_hidden baseline = {N_HID_SWEEP})")
+print(f"\nPlots saved to {PLOTS_DIR}/")
+print("  1. superposition_2d_pentagon.png — the pentagon result")
+print("  2. feature_capacity_sweep.png    — capacity vs sparsity curve")
+print("  3. importance_superposition.png  — which features get privileged")
+print("  4. phase_diagram.png             — sparsity × compression heatmap")
