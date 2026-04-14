@@ -125,3 +125,46 @@ plt.tight_layout()
 p1 = os.path.join(PLOTS_DIR, "superposition_2d_pentagon.png")
 fig.savefig(p1, dpi=160, bbox_inches="tight"); plt.close(fig)
 print(f"  Saved → {p1}")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# EXPERIMENT 2 — Feature capacity sweep
+# How many features does the model represent as sparsity increases?
+# ─────────────────────────────────────────────────────────────────────────────
+print("\n[2/4] Feature capacity sweep...")
+N_FEAT_SWEEP = 20
+N_HID_SWEEP  = 5
+sparsity_grid = np.linspace(0.0, 0.99, 12)
+
+eff_features_list = []
+t1 = time.time()
+for s in sparsity_grid:
+    # Equal importance so ALL features compete for representation.
+    m = ToyModel(N_FEAT_SWEEP, N_HID_SWEEP, importance_decay=1.0, device=DEVICE).to(DEVICE)
+    train(m, sparsity=float(s))
+    eff_features_list.append(m.effective_features())
+    print(f"  sparsity={s:.2f}  eff_features={eff_features_list[-1]:.2f}")
+print(f"  Done in {time.time()-t1:.1f}s")
+
+fig, ax = plt.subplots(figsize=(9, 5))
+ax.plot(sparsity_grid, eff_features_list, "o-", color="#2563eb",
+        linewidth=2, markersize=6)
+ax.axhline(N_HID_SWEEP,  color="orange", linestyle="--", linewidth=1.5,
+           label=f"n_hidden = {N_HID_SWEEP} (no superposition baseline)")
+ax.axhline(N_FEAT_SWEEP, color="green",  linestyle="--", linewidth=1.5,
+           label=f"n_features = {N_FEAT_SWEEP} (full superposition)")
+ax.fill_between(sparsity_grid, N_HID_SWEEP, eff_features_list,
+                alpha=0.12, color="#2563eb", label="superposition gain")
+ax.set_xlabel("Sparsity  (1 - P[feature is active])", fontsize=12)
+ax.set_ylabel("Effective features represented", fontsize=12)
+ax.set_title(
+    f"Feature Capacity vs Sparsity\n"
+    f"n_features={N_FEAT_SWEEP}, n_hidden={N_HID_SWEEP}  "
+    f"(compression ratio = {N_FEAT_SWEEP//N_HID_SWEEP}×)",
+    fontsize=12
+)
+ax.legend(fontsize=10); ax.grid(alpha=0.3)
+ax.set_ylim(0, N_FEAT_SWEEP + 1)
+plt.tight_layout()
+p2 = os.path.join(PLOTS_DIR, "feature_capacity_sweep.png")
+fig.savefig(p2, dpi=160, bbox_inches="tight"); plt.close(fig)
+print(f"  Saved → {p2}")
